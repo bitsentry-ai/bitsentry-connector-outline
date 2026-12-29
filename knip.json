@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/plugin.ts"],
+  "entry": ["src/connector.ts"],
   "ignoreIssues": {
-    "src/plugin.ts": ["duplicates"]
+    "src/connector.ts": ["duplicates"]
   }
 }

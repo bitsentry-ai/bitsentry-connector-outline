@@ -1,11 +1,11 @@
 import {
-  assertPluginManifestSafety,
-  desktopCodePluginSchema,
-  toPluginDescriptor,
-  type DesktopCodePluginAction,
-  type DesktopPluginCodeActionHandlerResult,
-} from "@bitsentry/plugin-sdk";
-import { isPlainRecord } from "@bitsentry/plugin-sdk/parsers";
+  assertConnectorManifestSafety,
+  desktopCodeConnectorSchema,
+  toConnectorDescriptor,
+  type DesktopCodeConnectorAction,
+  type DesktopConnectorCodeActionHandlerResult,
+} from "@bitsentry/connector-sdk";
+import { isPlainRecord } from "@bitsentry/connector-sdk/parsers";
 import {
   createJsonResponse,
   createStubFetch,
@@ -13,9 +13,9 @@ import {
   createTextResponse,
   type StubFetch,
   type StubFetchStep,
-} from "@bitsentry/plugin-sdk/testing";
+} from "@bitsentry/connector-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { plugin } from "./plugin.js";
+import { connector } from "./connector.js";
 
 const TOKEN = "ol_api_secret_token_value_123456";
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
@@ -31,8 +31,10 @@ function installFetch(steps: readonly StubFetchStep[]): StubFetch {
   return stub;
 }
 
-function getAction(actionId: string): DesktopCodePluginAction {
-  const found = plugin.actions.find((candidate) => candidate.id === actionId);
+function getAction(actionId: string): DesktopCodeConnectorAction {
+  const found = connector.actions.find(
+    (candidate) => candidate.id === actionId,
+  );
   if (found === undefined) {
     throw new Error(`Missing action ${actionId}`);
   }
@@ -52,7 +54,7 @@ function executeAction(
       executionId?: string;
     };
   },
-): Promise<DesktopPluginCodeActionHandlerResult> {
+): Promise<DesktopConnectorCodeActionHandlerResult> {
   const auth: Record<string, unknown> = {
     accessToken: options?.accessToken ?? TOKEN,
   };
@@ -63,7 +65,7 @@ function executeAction(
   return Promise.resolve(
     action.execute(
       createTestActionContext({
-        pluginId: plugin.id,
+        connectorId: connector.id,
         actionId,
         auth,
         input,
@@ -109,18 +111,18 @@ afterEach(() => {
   restoreEnvVar("OUTLINE_ALLOWED_API_BASES", originalAllowedApiBases);
 });
 
-describe("Outline plugin contract and persistence", () => {
+describe("Outline connector contract and persistence", () => {
   it("satisfies SDK schema and manifest safety checks", () => {
-    const parsed = desktopCodePluginSchema.parse(plugin);
-    const descriptor = toPluginDescriptor(parsed);
+    const parsed = desktopCodeConnectorSchema.parse(connector);
+    const descriptor = toConnectorDescriptor(parsed);
     expect(() => {
-      assertPluginManifestSafety(descriptor);
+      assertConnectorManifestSafety(descriptor);
     }).not.toThrow();
     expect(descriptor.metadata?.contractVersion).toBe(2);
   });
 
   it("validates and normalizes persisted config and resource state", () => {
-    const persistence = plugin.persistence;
+    const persistence = connector.persistence;
     expect(persistence).toBeDefined();
     expect(
       persistence?.validateConfig({
@@ -225,7 +227,7 @@ describe("Outline destination allowlist and HTTPS enforcement", () => {
         Promise.resolve(
           action.execute(
             createTestActionContext({
-              pluginId: plugin.id,
+              connectorId: connector.id,
               actionId: "get_document",
               auth: { accessToken: TOKEN, apiBase: badApiBase },
               input: { id: "doc-1" },

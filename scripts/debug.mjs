@@ -4,9 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
-  desktopCodePluginSchema,
-  desktopPluginExecutionResultSchema,
-} from "@bitsentry/plugin-sdk";
+  desktopCodeConnectorSchema,
+  desktopConnectorExecutionResultSchema,
+} from "@bitsentry/connector-sdk";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,19 +61,19 @@ async function main() {
   });
   if (values.help) {
     process.stdout.write(
-      "pnpm run debug [--action ID --input input.local.json] [--confirm-write] [--show-data]\nSet BITSENTRY_PLUGIN_AUTH_FILE to a credentials JSON file. No action lists available operations without connecting.\n",
+      "pnpm run debug [--action ID --input input.local.json] [--confirm-write] [--show-data]\nSet BITSENTRY_CONNECTOR_AUTH_FILE to a credentials JSON file. No action lists available operations without connecting.\n",
     );
     return;
   }
-  const plugin = desktopCodePluginSchema.parse(
-    require("../dist/plugin.js").plugin,
+  const connector = desktopCodeConnectorSchema.parse(
+    require("../dist/connector.js").connector,
   );
   if (values.action === undefined) {
     process.stdout.write(
       JSON.stringify(
         {
-          pluginId: plugin.id,
-          actions: plugin.actions.map(
+          connectorId: connector.id,
+          actions: connector.actions.map(
             ({ execute: _execute, ...action }) => action,
           ),
         },
@@ -83,7 +83,7 @@ async function main() {
     );
     return;
   }
-  const action = plugin.actions.find(
+  const action = connector.actions.find(
     (candidate) => candidate.id === values.action,
   );
   if (action === undefined)
@@ -93,13 +93,13 @@ async function main() {
       "This action modifies remote data. Review the input and pass --confirm-write to execute it.",
     );
   }
-  const authFile = process.env.BITSENTRY_PLUGIN_AUTH_FILE;
+  const authFile = process.env.BITSENTRY_CONNECTOR_AUTH_FILE;
   if (!authFile)
     throw new Error(
-      "Set BITSENTRY_PLUGIN_AUTH_FILE to a credentials JSON file",
+      "Set BITSENTRY_CONNECTOR_AUTH_FILE to a credentials JSON file",
     );
   const auth = validateFields(
-    plugin.auth.fields,
+    connector.auth.fields,
     await readObject(authFile, "Auth"),
   );
   const input = validateFields(
@@ -110,19 +110,19 @@ async function main() {
   const cancel = () => controller.abort();
   process.once("SIGINT", cancel);
   try {
-    const result = desktopPluginExecutionResultSchema.parse({
-      pluginId: plugin.id,
+    const result = desktopConnectorExecutionResultSchema.parse({
+      connectorId: connector.id,
       actionId: action.id,
       ...(await action.execute({
-        pluginId: plugin.id,
+        connectorId: connector.id,
         actionId: action.id,
         auth,
         input,
         host: {
-          pluginRoot: root,
-          entryPath: path.join(root, "dist/plugin.js"),
-          localPluginDirectories: [root],
-          reloadPlugins: () => Promise.resolve(),
+          connectorRoot: root,
+          entryPath: path.join(root, "dist/connector.js"),
+          localConnectorDirectories: [root],
+          reloadConnectors: () => Promise.resolve(),
         },
         operation: {
           signal: controller.signal,
@@ -145,7 +145,7 @@ try {
 } catch (error) {
   // Never print credentials or the request/response body on errors.
   process.stderr.write(
-    `${error instanceof Error ? error.message : "Plugin action failed"}\n`,
+    `${error instanceof Error ? error.message : "Connector action failed"}\n`,
   );
   process.exitCode = 1;
 }

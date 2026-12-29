@@ -1,9 +1,9 @@
 import js from "@eslint/js";
-import { createPluginEslintConfig } from "@bitsentry/plugin-sdk/eslint";
+import { createConnectorEslintConfig } from "@bitsentry/connector-sdk/eslint";
 import globals from "globals";
 
 export default [
-  ...createPluginEslintConfig({
+  ...createConnectorEslintConfig({
     tsconfigRootDir: import.meta.dirname,
     ignores: ["build/**"],
   }),
