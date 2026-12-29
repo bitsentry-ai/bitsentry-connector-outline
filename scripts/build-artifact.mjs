@@ -12,10 +12,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  assertPluginManifestSafety,
-  desktopCodePluginSchema,
-  toPluginDescriptor,
-} from "@bitsentry/plugin-sdk";
+  assertConnectorManifestSafety,
+  desktopCodeConnectorSchema,
+  toConnectorDescriptor,
+} from "@bitsentry/connector-sdk";
 import * as esbuild from "esbuild";
 
 const require = createRequire(import.meta.url);
@@ -24,11 +24,11 @@ const rootDir = path.resolve(
   "..",
 );
 const buildDir = path.join(rootDir, "build");
-const bundlePath = path.join(buildDir, "outline.plugin.js");
+const bundlePath = path.join(buildDir, "outline.connector.js");
 
 await mkdir(buildDir, { recursive: true });
 await esbuild.build({
-  entryPoints: [path.join(rootDir, "src", "plugin.ts")],
+  entryPoints: [path.join(rootDir, "src", "connector.ts")],
   outfile: bundlePath,
   bundle: true,
   platform: "node",
@@ -39,40 +39,42 @@ await esbuild.build({
   logLevel: "silent",
 });
 
-const tempDir = await mkdtemp(path.join(os.tmpdir(), "outline-plugin-smoke-"));
-let rawPlugin;
+const tempDir = await mkdtemp(
+  path.join(os.tmpdir(), "outline-connector-smoke-"),
+);
+let rawConnector;
 try {
-  const isolatedArtifactPath = path.join(tempDir, "outline.plugin.js");
+  const isolatedArtifactPath = path.join(tempDir, "outline.connector.js");
   await copyFile(bundlePath, isolatedArtifactPath);
-  rawPlugin = require(isolatedArtifactPath).plugin;
+  rawConnector = require(isolatedArtifactPath).connector;
 } finally {
   await rm(tempDir, { recursive: true, force: true });
 }
 
-const plugin = desktopCodePluginSchema.parse(rawPlugin);
+const connector = desktopCodeConnectorSchema.parse(rawConnector);
 const metadata = JSON.parse(
   await readFile(path.join(rootDir, "package.json"), "utf8"),
 );
-if (plugin.version !== metadata.version) {
-  throw new Error("Plugin and package versions differ");
+if (connector.version !== metadata.version) {
+  throw new Error("Connector and package versions differ");
 }
-const descriptor = toPluginDescriptor(plugin);
-assertPluginManifestSafety(descriptor);
+const descriptor = toConnectorDescriptor(connector);
+assertConnectorManifestSafety(descriptor);
 for (const verb of ["create", "get", "update", "delete"]) {
-  if (!plugin.actions.some((action) => action.id.startsWith(`${verb}_`))) {
+  if (!connector.actions.some((action) => action.id.startsWith(`${verb}_`))) {
     throw new Error(`Missing CRUD action: ${verb}`);
   }
 }
 
 const artifact = await readFile(bundlePath);
-const artifactName = `${plugin.id}.plugin.js`;
+const artifactName = `${connector.id}.connector.js`;
 await writeFile(
   path.join(buildDir, "descriptor.json"),
   JSON.stringify(descriptor, null, 2) + "\n",
 );
 await writeFile(
   path.join(buildDir, "index.yaml"),
-  `plugins:\n  ${plugin.id}:\n    description: ${JSON.stringify(plugin.description)}\n    artifactUrl: "./${artifactName}"\n`,
+  `connectors:\n  ${connector.id}:\n    description: ${JSON.stringify(connector.description)}\n    artifactUrl: "./${artifactName}"\n`,
 );
 await writeFile(
   path.join(buildDir, "checksums.sha256"),

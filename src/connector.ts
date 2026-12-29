@@ -1,11 +1,11 @@
 import type {
-  DesktopCodePlugin,
-  DesktopCodePluginAction,
-  DesktopPluginActionRiskLevel,
-  DesktopPluginCodeActionContext,
-  DesktopPluginCodeActionHandlerResult,
-  DesktopPluginFieldDefinition,
-} from "@bitsentry/plugin-sdk";
+  DesktopCodeConnector,
+  DesktopCodeConnectorAction,
+  DesktopConnectorActionRiskLevel,
+  DesktopConnectorCodeActionContext,
+  DesktopConnectorCodeActionHandlerResult,
+  DesktopConnectorFieldDefinition,
+} from "@bitsentry/connector-sdk";
 import {
   checkOperationDeadline,
   fetchJson,
@@ -16,20 +16,20 @@ import {
   resolveAllowedBaseUrl,
   validateBaseUrl,
   type FetchJsonResult,
-} from "@bitsentry/plugin-sdk/http";
+} from "@bitsentry/connector-sdk/http";
 import {
   isPlainRecord,
   readOptionalRecord,
   readOptionalString,
   requireSafeInt,
   requireString,
-} from "@bitsentry/plugin-sdk/parsers";
+} from "@bitsentry/connector-sdk/parsers";
 import {
-  CURRENT_PLUGIN_CONTRACT_VERSION,
-  pluginError,
-  pluginField,
-  pluginSuccess,
-} from "@bitsentry/plugin-sdk/runtime";
+  CURRENT_CONNECTOR_CONTRACT_VERSION,
+  connectorError,
+  connectorField,
+  connectorSuccess,
+} from "@bitsentry/connector-sdk/runtime";
 
 const DEFAULT_API_BASE = "https://app.getoutline.com/api";
 const MAX_TITLE_LENGTH = 100;
@@ -249,7 +249,7 @@ function formatOutlineApiError(
   error: SafeOutlineError,
   headers?: Headers,
   appendWriteNote = false,
-): DesktopPluginCodeActionHandlerResult {
+): DesktopConnectorCodeActionHandlerResult {
   let mappedStatus: number | undefined;
   if (error.code !== undefined) {
     mappedStatus = ERROR_CODE_STATUS.get(error.code.toLowerCase());
@@ -287,7 +287,7 @@ function formatOutlineApiError(
       data.retryAfterMs = retryAfterMs;
     }
   }
-  return pluginError(
+  return connectorError(
     status,
     summary,
     Object.keys(data).length > 0 ? data : undefined,
@@ -299,7 +299,7 @@ function handleFetchFailure(
   method: string,
   isWrite: boolean,
   token: string,
-): DesktopPluginCodeActionHandlerResult {
+): DesktopConnectorCodeActionHandlerResult {
   if (result.status >= 400) {
     let error: SafeOutlineError = {};
     if (result.bodyText !== undefined) {
@@ -320,12 +320,12 @@ function handleFetchFailure(
   const note = isWrite ? WRITE_NOTE : "";
   const safeError = redactField(result.error, 240, token) ?? "Request failed.";
   if (result.status >= 200 && result.status < 300) {
-    return pluginError(502, `${safeError}${note}`);
+    return connectorError(502, `${safeError}${note}`);
   }
   if (result.timedOut === true) {
-    return pluginError(504, `Outline ${method} timed out.${note}`);
+    return connectorError(504, `Outline ${method} timed out.${note}`);
   }
-  return pluginError(502, `Outline ${method} failed: ${safeError}${note}`);
+  return connectorError(502, `Outline ${method} failed: ${safeError}${note}`);
 }
 
 function handleSuccessPayload(
@@ -334,11 +334,11 @@ function handleSuccessPayload(
   isWrite: boolean,
   body: Record<string, unknown>,
   token: string,
-): DesktopPluginCodeActionHandlerResult {
+): DesktopConnectorCodeActionHandlerResult {
   const payload = readOptionalRecord(result.data);
   if (payload === undefined) {
     const note = isWrite ? WRITE_NOTE : "";
-    return pluginError(
+    return connectorError(
       502,
       `Outline ${method} returned an invalid JSON response.${note}`,
     );
@@ -353,13 +353,13 @@ function handleSuccessPayload(
   }
   if (method === "documents.delete") {
     if (payload.success === true) {
-      return pluginSuccess(
+      return connectorSuccess(
         "Outline document moved to trash",
         { id: body.id, deleted: true },
         result.status,
       );
     }
-    return pluginSuccess(
+    return connectorSuccess(
       "Outline documents.delete completed with warning: response did not confirm deletion; verify document state before retrying",
       {
         id: body.id,
@@ -373,7 +373,7 @@ function handleSuccessPayload(
   }
   if (!("data" in payload) || (isWrite && payload.data === null)) {
     if (isWrite) {
-      return pluginSuccess(
+      return connectorSuccess(
         `Outline ${method} completed with warning: response omitted data; verify document state before retrying`,
         {
           data: null,
@@ -385,9 +385,9 @@ function handleSuccessPayload(
         result.status,
       );
     }
-    return pluginError(502, `Outline ${method} response is missing data`);
+    return connectorError(502, `Outline ${method} response is missing data`);
   }
-  return pluginSuccess(
+  return connectorSuccess(
     `Outline ${method} succeeded`,
     { data: payload.data, pagination: payload.pagination ?? null },
     result.status,
@@ -395,17 +395,17 @@ function handleSuccessPayload(
 }
 
 async function request(
-  context: DesktopPluginCodeActionContext,
+  context: DesktopConnectorCodeActionContext,
   method: string,
-  riskLevel: DesktopPluginActionRiskLevel,
-): Promise<DesktopPluginCodeActionHandlerResult> {
+  riskLevel: DesktopConnectorActionRiskLevel,
+): Promise<DesktopConnectorCodeActionHandlerResult> {
   const base = authorizedBase(context.config?.endpoint ?? context.auth.apiBase);
   const token = requireAccessToken(context.auth.accessToken);
   const body = buildParameters(context.input, method);
   const preflight = checkOperationDeadline(context.operation);
   if (preflight !== undefined) {
     const status = preflight.kind === "timeout" ? 504 : 502;
-    return pluginError(
+    return connectorError(
       status,
       `Outline ${method} failed: ${preflight.message}`,
     );
@@ -427,21 +427,21 @@ async function request(
   return handleSuccessPayload(result, method, !isRead, body, token);
 }
 
-const paginationFields: DesktopPluginFieldDefinition[] = [
-  pluginField("limit", "Page size (1-100)", {
+const paginationFields: DesktopConnectorFieldDefinition[] = [
+  connectorField("limit", "Page size (1-100)", {
     type: "number",
     defaultValue: 25,
   }),
-  pluginField("offset", "Offset", { type: "number", defaultValue: 0 }),
+  connectorField("offset", "Offset", { type: "number", defaultValue: 0 }),
 ];
 
 function action(
   id: string,
   title: string,
   method: string,
-  fields: DesktopPluginFieldDefinition[],
-  riskLevel: DesktopPluginActionRiskLevel = "read",
-): DesktopCodePluginAction {
+  fields: DesktopConnectorFieldDefinition[],
+  riskLevel: DesktopConnectorActionRiskLevel = "read",
+): DesktopCodeConnectorAction {
   return {
     id,
     title,
@@ -452,15 +452,15 @@ function action(
   };
 }
 
-/** Outline desktop code plugin for knowledge search and Markdown document CRUD. */
-export const plugin: DesktopCodePlugin = {
+/** Outline desktop code connector for knowledge search and Markdown document CRUD. */
+export const connector: DesktopCodeConnector = {
   metadata: {
-    contractVersion: CURRENT_PLUGIN_CONTRACT_VERSION,
+    contractVersion: CURRENT_CONNECTOR_CONTRACT_VERSION,
     persistence: {
       configVersion: 1,
       destinationField: "endpoint",
       configFields: [
-        pluginField("endpoint", "Instance URL", { required: true }),
+        connectorField("endpoint", "Instance URL", { required: true }),
       ],
       resources: [
         { type: "document", stateVersion: 1, readActionId: "get_document" },
@@ -487,11 +487,11 @@ export const plugin: DesktopCodePlugin = {
     "Search Outline knowledge and create, read, update, and delete Markdown documents.",
   auth: {
     fields: [
-      pluginField("accessToken", "Outline API key", {
+      connectorField("accessToken", "Outline API key", {
         required: true,
         secret: true,
       }),
-      pluginField("apiBase", "Outline API URL", {
+      connectorField("apiBase", "Outline API URL", {
         defaultValue: DEFAULT_API_BASE,
       }),
     ],
@@ -504,27 +504,27 @@ export const plugin: DesktopCodePlugin = {
       paginationFields,
     ),
     action("list_documents", "List Outline documents", "documents.list", [
-      pluginField("collectionId", "Collection ID"),
+      connectorField("collectionId", "Collection ID"),
       ...paginationFields,
     ]),
     action("search_documents", "Search Outline documents", "documents.search", [
-      pluginField("query", "Search query", { required: true }),
-      pluginField("collectionId", "Collection ID"),
+      connectorField("query", "Search query", { required: true }),
+      connectorField("collectionId", "Collection ID"),
       ...paginationFields,
     ]),
     action("get_document", "Read an Outline document", "documents.info", [
-      pluginField("id", "Document ID or URL identifier", { required: true }),
+      connectorField("id", "Document ID or URL identifier", { required: true }),
     ]),
     action(
       "create_document",
       "Create an Outline document",
       "documents.create",
       [
-        pluginField("collectionId", "Collection ID", { required: true }),
-        pluginField("title", "Title", { required: true }),
-        pluginField("text", "Markdown content", { required: true }),
-        pluginField("parentDocumentId", "Parent document ID"),
-        pluginField("publish", "Publish to the collection", {
+        connectorField("collectionId", "Collection ID", { required: true }),
+        connectorField("title", "Title", { required: true }),
+        connectorField("text", "Markdown content", { required: true }),
+        connectorField("parentDocumentId", "Parent document ID"),
+        connectorField("publish", "Publish to the collection", {
           type: "boolean",
           defaultValue: false,
         }),
@@ -536,19 +536,19 @@ export const plugin: DesktopCodePlugin = {
       "Update an Outline document",
       "documents.update",
       [
-        pluginField("id", "Document ID", { required: true }),
-        pluginField("title", "New title"),
-        pluginField("text", "Markdown content"),
-        pluginField("editMode", "Text edit mode", {
+        connectorField("id", "Document ID", { required: true }),
+        connectorField("title", "New title"),
+        connectorField("text", "Markdown content"),
+        connectorField("editMode", "Text edit mode", {
           enumValues: ["replace", "append", "prepend"],
           defaultValue: "replace",
         }),
-        pluginField(
+        connectorField(
           "lastRevision",
           "Expected revision (prevents overwriting newer edits)",
           { type: "number" },
         ),
-        pluginField("publish", "Publish draft", { type: "boolean" }),
+        connectorField("publish", "Publish draft", { type: "boolean" }),
       ],
       "write",
     ),
@@ -557,8 +557,8 @@ export const plugin: DesktopCodePlugin = {
       "Move an Outline document to trash",
       "documents.delete",
       [
-        pluginField("id", "Document ID", { required: true }),
-        pluginField("confirmDelete", "Confirm deletion", {
+        connectorField("id", "Document ID", { required: true }),
+        connectorField("confirmDelete", "Confirm deletion", {
           type: "boolean",
           required: true,
         }),
@@ -568,4 +568,4 @@ export const plugin: DesktopCodePlugin = {
   ],
 };
 
-export default plugin;
+export default connector;
