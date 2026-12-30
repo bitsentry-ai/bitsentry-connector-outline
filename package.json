@@ -1,6 +1,6 @@
 {
   "name": "@bitsentry/connector-outline",
-  "version": "0.2.2",
+  "version": "0.5.0",
   "private": true,
   "description": "Outline document CRUD and knowledge search for BitSentry Desktop and Dashboard",
   "main": "./dist/connector.js",
