@@ -481,7 +481,7 @@ export const connector: DesktopCodeConnector = {
   },
   id: "outline",
   name: "Outline",
-  version: "0.2.2",
+  version: "0.5.0",
   type: "data_source",
   description:
     "Search Outline knowledge and create, read, update, and delete Markdown documents.",
