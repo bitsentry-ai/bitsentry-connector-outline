@@ -34,6 +34,19 @@ parsing helpers.
 
 ## Install in BitSentry
 
+In BitSentry Desktop, open **Installed connectors** in the settings and press
+**Install connector**, or run:
+
+```sh
+bitsentry connector install outline
+```
+
+Both download `outline.connector.js` from the
+[releases of this repository](https://github.com/bitsentry-ai/bitsentry-connector-outline/releases)
+and check it against the checksum in the BitSentry connector index.
+
+To try a local build instead, point the command at its index:
+
 ```sh
 bitsentry connector install outline --index-url /absolute/path/to/this-repository/build/index.yaml
 bitsentry connector info outline --json
@@ -42,8 +55,8 @@ bitsentry connector info outline --json
 Desktop CE's build orchestrates an isolated frozen install/build for this
 submodule; it does not add these dependencies to CE's lockfile. The combined
 Desktop artifact index remains at `apps/desktop-ce/build/connectors/index.yaml`.
-Dashboard can use that index via `BITSENTRY_CONNECTOR_INDEX_URL`; include `outline`
-in an explicitly configured `BITSENTRY_CLOUD_CONNECTOR_ALLOWLIST`.
+Dashboard does not install connectors while it runs: this one is built into the
+worker image. If you set `BITSENTRY_CLOUD_CONNECTOR_ALLOWLIST`, include `outline`.
 Desktop and Dashboard resolve their own credentials. No Prisma migration is
 needed to install or execute this connector. Dashboard webhook receivers are a
 separate backend feature. Building does not update the public connector catalog.
