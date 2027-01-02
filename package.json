@@ -9,8 +9,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc6 -p tsconfig.build.json && node scripts/build-artifact.mjs",
-    "typecheck": "tsc6 -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.build.json && node scripts/build-artifact.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
     "lint": "bitsentry-check-lint-escapes && eslint . --max-warnings 0",
@@ -24,6 +24,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^25.3.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/eslint-plugin": "^1.6.28",
     "esbuild": "^0.27.7",
     "eslint": "^10.5.0",
